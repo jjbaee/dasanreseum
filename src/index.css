@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 노안이 있는 멤버가 많다는 점을 고려해 전체 기준 글자 크기를 표준(16px)보다
+   크게 잡는다. rem 단위를 쓰는 Tailwind 크기 전체가 이 값에 비례해 커진다. */
+html {
+  font-size: 19px;
+}
+
+body {
+  background-color: #EAF4EC;
+  color: #000000;
+  font-family: 'Nanum Gothic', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.6;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Nanum Gothic', sans-serif;
+}
+
+.font-hero {
+  font-family: 'Song Myung', serif;
+}
+
+::placeholder {
+  color: #404040;
+  opacity: 1;
+}
+
+:focus-visible {
+  outline: 3px solid #3F8F5F;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html, body {
+  overscroll-behavior-y: contain;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: #CFE0D2;
+  border-radius: 8px;
+}
