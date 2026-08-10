@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Plus, X, Trash2, MessageCircle, ExternalLink, ArrowLeft, Send } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Plus, X, Trash2, MessageCircle, ExternalLink, ArrowLeft, Send, Paperclip, Download } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 
@@ -18,7 +18,9 @@ export default function Journal() {
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
+  const [attachFile, setAttachFile] = useState(null)
   const [saving, setSaving] = useState(false)
+  const fileInputRef = useRef(null)
 
   const load = async () => {
     setLoading(true)
@@ -39,20 +41,47 @@ export default function Journal() {
     setSaving(true)
     let url = linkUrl.trim()
     if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`
+
+    let file_path = null
+    let file_name = null
+    if (attachFile) {
+      // Supabase Storage 경로(key)는 한글 등 일부 문자를 허용하지 않아
+      // 저장 경로는 영문/숫자로 안전하게 만들고, 원래(한글) 파일명은 화면 표시용으로 별도 저장한다.
+      const extMatch = attachFile.name.match(/\.[a-zA-Z0-9]+$/)
+      const ext = extMatch ? extMatch[0] : ''
+      const safeId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`
+      const path = `${user.id}/${safeId}`
+      const { error: uploadError } = await supabase.storage.from('journal-files').upload(path, attachFile)
+      if (uploadError) {
+        alert('첨부파일 업로드 실패: ' + uploadError.message)
+        setSaving(false)
+        return
+      }
+      file_path = path
+      file_name = attachFile.name
+    }
+
     await supabase.from('journal_entries').insert({
       author_id: user.id,
       category,
       title: title.trim(),
       content: content.trim(),
       link_url: url || null,
+      file_path,
+      file_name,
     })
     setSaving(false)
-    setTitle(''); setContent(''); setLinkUrl(''); setCategory(CATEGORIES[0]); setShowForm(false)
+    setTitle(''); setContent(''); setLinkUrl(''); setCategory(CATEGORIES[0]); setAttachFile(null); setShowForm(false)
+    if (fileInputRef.current) fileInputRef.current.value = ''
     load()
   }
 
   const handleDelete = async (id) => {
     if (!confirm('이 저널 글을 삭제할까요? 댓글도 함께 삭제돼요.')) return
+    const target = entries.find((e) => e.id === id)
+    if (target?.file_path) {
+      await supabase.storage.from('journal-files').remove([target.file_path])
+    }
     await supabase.from('journal_entries').delete().eq('id', id)
     setSelected(null)
     load()
@@ -119,6 +148,7 @@ export default function Journal() {
                 {entry.category}
               </span>
               {entry.link_url && <ExternalLink size={14} className="text-muted" />}
+              {entry.file_path && <Paperclip size={14} className="text-muted" />}
             </div>
             <h3 className="font-display font-bold text-lg text-plum mb-1">{entry.title}</h3>
             <p className="text-base text-muted line-clamp-2">{entry.content}</p>
@@ -164,6 +194,16 @@ export default function Journal() {
                 type="text" placeholder="관련 링크 (유튜브 등, 선택)" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)}
                 className="w-full rounded-xl border border-tan px-4 py-2.5 text-base focus:border-amber focus:outline-none"
               />
+              <label className="flex items-center gap-2 w-full rounded-xl border border-dashed border-tan px-4 py-2.5 text-base text-muted cursor-pointer hover:bg-cream">
+                <Paperclip size={17} className="shrink-0" />
+                <span className="truncate">{attachFile ? attachFile.name : '파일 첨부 (선택)'}</span>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => setAttachFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
               <button
                 type="submit" disabled={saving}
                 className="w-full bg-amber text-white rounded-xl py-3 text-base font-bold hover:bg-amber-dark transition-colors disabled:opacity-50"
@@ -217,6 +257,16 @@ function JournalDetail({ entry, onBack, onDelete, canDelete }) {
     load()
   }
 
+  const handleDownload = async (e) => {
+    const { data, error } = await supabase.storage.from('journal-files').download(e.file_path)
+    if (error) { alert('다운로드 실패: ' + error.message); return }
+    const url = URL.createObjectURL(data)
+    const a = document.createElement('a')
+    a.href = url; a.download = e.file_name
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
     <div>
       <button onClick={onBack} className="flex items-center gap-1.5 text-base font-bold text-muted hover:text-plum mb-4">
@@ -248,6 +298,14 @@ function JournalDetail({ entry, onBack, onDelete, canDelete }) {
           >
             <ExternalLink size={17} /> 관련 링크 열기
           </a>
+        )}
+        {entry.file_path && (
+          <button
+            onClick={() => handleDownload(entry)}
+            className="inline-flex items-center gap-1.5 mt-4 ml-0 text-base font-bold text-amber-dark hover:underline"
+          >
+            <Download size={17} /> 첨부파일 다운로드 ({entry.file_name})
+          </button>
         )}
       </div>
 
